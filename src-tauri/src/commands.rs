@@ -5,6 +5,7 @@ use crate::android;
 use crate::compress;
 use crate::convert;
 use crate::download;
+use crate::hearing::{self, HearingReport, HearingSettings};
 use crate::types::*;
 use crate::AppState;
 use tauri::{AppHandle, Manager, State};
@@ -244,4 +245,48 @@ pub async fn open_output(app: AppHandle, path: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || android::open_file(&app, &path))
         .await
         .map_err(|e| format!("ファイルを開けません: {e}"))?
+}
+
+/// Runs a call into the Android plugin off the async runtime.
+async fn on_android<T: Send + 'static>(
+    app: &AppHandle,
+    call: impl FnOnce(&AppHandle) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || call(&app))
+        .await
+        .map_err(|e| format!("Android 呼び出しが異常終了しました: {e}"))?
+}
+
+async fn build_hearing_report(app: &AppHandle) -> Result<HearingReport, String> {
+    let snapshot = on_android(app, |app| android::hearing_snapshot(app)).await?;
+    Ok(hearing::report(&snapshot, &crate::prefs::hearing(app)))
+}
+
+/// Android: the estimated headphone dose of the last 7 days.
+#[tauri::command]
+pub async fn hearing_report(app: AppHandle) -> Result<HearingReport, String> {
+    build_hearing_report(&app).await
+}
+
+#[tauri::command]
+pub async fn set_hearing_settings(
+    app: AppHandle,
+    settings: HearingSettings,
+) -> Result<HearingReport, String> {
+    settings.validate()?;
+    crate::prefs::save_hearing(&app, &settings)?;
+    build_hearing_report(&app).await
+}
+
+/// Android: opens the notification-access screen the playback log needs.
+#[tauri::command]
+pub async fn open_hearing_access(app: AppHandle) -> Result<(), String> {
+    on_android(&app, |app| android::open_hearing_access(app)).await
+}
+
+#[tauri::command]
+pub async fn clear_hearing_log(app: AppHandle) -> Result<HearingReport, String> {
+    on_android(&app, |app| android::clear_hearing_log(app)).await?;
+    build_hearing_report(&app).await
 }

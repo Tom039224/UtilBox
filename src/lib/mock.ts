@@ -16,6 +16,9 @@ import type {
   ConvertResponse,
   DetectedFile,
   FormatInfo,
+  HearingReport,
+  HearingSettings,
+  HearingTotals,
   JobHandlers,
   MediaInfo,
   ToolInfo,
@@ -155,6 +158,104 @@ function media(path: string): MediaInfo {
   };
 }
 
+/* Listening dose: the same arithmetic as src-tauri/src/hearing.rs, applied to a
+   made-up week so every part of the sheet has something to show. */
+
+const P0_SQ = 20e-6 * 20e-6;
+const LUFS: Record<HearingSettings["normalization"], number> = {
+  quiet: -19,
+  normal: -14,
+  loud: -11,
+  off: -9,
+};
+
+const hearingSettings: HearingSettings = {
+  sensitivityDbMw: 103,
+  fullScaleMw: 2.5,
+  trimDb: 0,
+  normalization: "normal",
+  mode: "adult",
+};
+
+// `?hearing=off` previews the sheet before notification access is granted.
+let hearingListener =
+  typeof window === "undefined" ||
+  new URLSearchParams(window.location.search).get("hearing") !== "off";
+
+/** Hours and Android volume attenuation (dB) per day, oldest first. */
+let hearingLog: { hours: number; attDb: number }[] = [
+  { hours: 1.2, attDb: -16 },
+  { hours: 0, attDb: 0 },
+  { hours: 2.0, attDb: -13 },
+  { hours: 0.8, attDb: -18 },
+  { hours: 0, attDb: 0 },
+  { hours: 1.5, attDb: -12 },
+  { hours: 1.6, attDb: -12 },
+];
+/** The ongoing playback's attenuation at volume step 9 of 15. */
+const PLAYBACK_ATT_DB = -12;
+
+const fullScaleSpl = (s: HearingSettings) =>
+  s.sensitivityDbMw + 10 * Math.log10(s.fullScaleMw) + s.trimDb;
+const pa2 = (levelDb: number) => P0_SQ * 10 ** (levelDb / 10);
+
+function totals(parts: { hours: number; level: number }[], limit: number): HearingTotals {
+  const hours = parts.reduce((sum, part) => sum + part.hours, 0);
+  const dose = parts.reduce((sum, part) => sum + pa2(part.level) * part.hours, 0);
+  return {
+    dosePa2h: dose,
+    percent: (dose / limit) * 100,
+    hours,
+    leqDb: hours > 0 && dose > 0 ? 10 * Math.log10(dose / hours / P0_SQ) : null,
+  };
+}
+
+function hearingReport(): HearingReport {
+  const s = hearingSettings;
+  const limit = s.mode === "adult" ? 1.6 : 0.51;
+  const base = fullScaleSpl(s) + LUFS[s.normalization];
+  const today = new Date();
+  const days = hearingLog.map((entry, i) => {
+    const date = new Date(today);
+    date.setDate(today.getDate() - (hearingLog.length - 1 - i));
+    const ymd = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    return { date: ymd, ...totals([{ hours: entry.hours, level: base + entry.attDb }], limit) };
+  });
+  const week = totals(
+    hearingLog.map((entry) => ({ hours: entry.hours, level: base + entry.attDb })),
+    limit,
+  );
+  const levelDb = base + PLAYBACK_ATT_DB;
+  return {
+    listenerEnabled: hearingListener,
+    settings: { ...s },
+    fullScaleSpl: fullScaleSpl(s),
+    weeklyLimitPa2h: limit,
+    week,
+    days,
+    playback: {
+      pkg: "com.spotify.music",
+      device: "bluetooth",
+      deviceName: "ATH-S300BT",
+      index: 9,
+      max: 15,
+      levelDb,
+      counted: true,
+      ongoing: true,
+    },
+    remainingHours: Math.max(0, (limit - week.dosePa2h) / pa2(levelDb)),
+  };
+}
+
+function setHearingSettings(next: HearingSettings): HearingReport {
+  const ok = (v: number, lo: number, hi: number) => Number.isFinite(v) && v >= lo && v <= hi;
+  if (!ok(next.sensitivityDbMw, 70, 130)) throw "感度は 70〜130 dB/mW の範囲で指定してください";
+  if (!ok(next.fullScaleMw, 0.01, 1000)) throw "最大出力は 0.01〜1000 mW の範囲で指定してください";
+  if (!ok(next.trimDb, -30, 30)) throw "補正値は -30〜+30 dB の範囲で指定してください";
+  Object.assign(hearingSettings, next);
+  return hearingReport();
+}
+
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function mockInvoke<T>(
@@ -255,6 +356,16 @@ export async function mockInvoke<T>(
       return undefined as unknown as T;
     case "cancel_job":
       return true as unknown as T;
+    case "hearing_report":
+      return hearingReport() as unknown as T;
+    case "set_hearing_settings":
+      return setHearingSettings(args?.settings as HearingSettings) as unknown as T;
+    case "open_hearing_access":
+      hearingListener = true;
+      return null as unknown as T;
+    case "clear_hearing_log":
+      hearingLog = hearingLog.map(() => ({ hours: 0, attDb: 0 }));
+      return hearingReport() as unknown as T;
     default:
       throw new Error(`preview: unknown command ${cmd}`);
   }

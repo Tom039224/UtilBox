@@ -15,6 +15,7 @@
 @import url("./compress.css");
 @import url("./download.css");
 @import url("./settings.css");
+@import url("./hearing.css");
 /* Hallmark · waive 39b · app UI, the sheet's drop surface and the format cell · the drop zone is the target itself and the format cell carries a label with its extension */
 /* Hallmark · answered F3 · app heads are short single-line labels at every width, so balancing them changes nothing */
 @import url("./mobile.css");

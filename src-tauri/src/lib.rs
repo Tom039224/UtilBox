@@ -6,6 +6,7 @@ mod commands;
 pub mod compress;
 pub mod convert;
 pub mod download;
+pub mod hearing;
 pub mod job;
 pub mod prefs;
 pub mod process;
@@ -73,6 +74,10 @@ pub fn run() {
             commands::cancel_job,
             commands::pick_files,
             commands::open_output,
+            commands::hearing_report,
+            commands::set_hearing_settings,
+            commands::open_hearing_access,
+            commands::clear_hearing_log,
         ])
         .run(tauri::generate_context!())
         .expect("error while running UtilBox");

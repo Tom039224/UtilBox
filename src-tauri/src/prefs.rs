@@ -5,14 +5,19 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
+use crate::hearing::HearingSettings;
+
 /// User preferences that survive restarts.
 ///
-/// Only the default output folder is customisable today. Everything else is
-/// either detected at boot (tools) or derived from the platform paths.
+/// The default output folder and the headphone dose settings are
+/// customisable. Everything else is either detected at boot (tools) or derived
+/// from the platform paths.
 #[derive(Default, Serialize, Deserialize)]
 pub struct Preferences {
     #[serde(default)]
     pub output_dir: Option<String>,
+    #[serde(default)]
+    pub hearing: Option<HearingSettings>,
 }
 
 fn preferences_path(app: &AppHandle) -> Option<PathBuf> {
@@ -65,6 +70,18 @@ pub fn save_output_dir(app: &AppHandle, dir: Option<&str>) -> Result<(), String>
         .ok_or_else(|| "設定ファイルの保存先を取得できません".to_string())?;
     let mut prefs = read(&path);
     prefs.output_dir = dir.map(|dir| dir.to_string());
+    write(&path, &prefs)
+}
+
+pub fn hearing(app: &AppHandle) -> HearingSettings {
+    load(app).hearing.unwrap_or_default()
+}
+
+pub fn save_hearing(app: &AppHandle, settings: &HearingSettings) -> Result<(), String> {
+    let path = preferences_path(app)
+        .ok_or_else(|| "設定ファイルの保存先を取得できません".to_string())?;
+    let mut prefs = read(&path);
+    prefs.hearing = Some(settings.clone());
     write(&path, &prefs)
 }
 

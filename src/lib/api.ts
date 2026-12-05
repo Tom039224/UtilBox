@@ -178,6 +178,60 @@ export interface JobLog {
   line: string;
 }
 
+/* ---------- Headphone listening dose (Android) ---------- */
+
+/** Spotify's loudness normalisation level, as set in the Spotify app. */
+export type Normalization = "quiet" | "normal" | "loud" | "off";
+/** WHO-ITU H.870 weekly limit: adult 1.6 Pa²h, sensitive 0.51 Pa²h. */
+export type LimitMode = "adult" | "sensitive";
+
+export interface HearingSettings {
+  sensitivityDbMw: number;
+  fullScaleMw: number;
+  trimDb: number;
+  normalization: Normalization;
+  mode: LimitMode;
+}
+
+export interface HearingTotals {
+  dosePa2h: number;
+  /** Share of the weekly limit, in percent (can exceed 100). */
+  percent: number;
+  hours: number;
+  leqDb: number | null;
+}
+
+export interface HearingDay extends HearingTotals {
+  /** Local date, YYYY-MM-DD. */
+  date: string;
+}
+
+export interface HearingPlayback {
+  pkg: string;
+  device: "bluetooth" | "wired" | "speaker" | "other" | (string & {});
+  deviceName: string | null;
+  index: number;
+  max: number;
+  levelDb: number | null;
+  counted: boolean;
+  ongoing: boolean;
+}
+
+export interface HearingReport {
+  listenerEnabled: boolean;
+  settings: HearingSettings;
+  fullScaleSpl: number;
+  weeklyLimitPa2h: number;
+  /** Rolling 7 days ending now. */
+  week: HearingTotals;
+  /** The last 7 local days, oldest first; today is last. */
+  days: HearingDay[];
+  /** The ongoing playback, or the most recent one. */
+  playback: HearingPlayback | null;
+  /** Hours left in the 7-day budget at the playback's level. */
+  remainingHours: number | null;
+}
+
 /* ------------------------------------------------------------------ */
 /* Commands                                                            */
 /* ------------------------------------------------------------------ */
@@ -200,6 +254,11 @@ export const api = {
     call<DownloadResponse>("download_media", { jobId, req }),
   updateYtdlp: (jobId: string) => call<ToolUpdate>("update_ytdlp", { jobId }),
   cancelJob: (jobId: string) => call<boolean>("cancel_job", { jobId }),
+  hearingReport: () => call<HearingReport>("hearing_report"),
+  setHearingSettings: (settings: HearingSettings) =>
+    call<HearingReport>("set_hearing_settings", { settings }),
+  openHearingAccess: () => call<null>("open_hearing_access"),
+  clearHearingLog: () => call<HearingReport>("clear_hearing_log"),
 };
 
 /* ------------------------------------------------------------------ */

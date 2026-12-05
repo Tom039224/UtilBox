@@ -4,13 +4,17 @@
 package dev.utilbox.app
 
 import android.app.Activity
+import android.content.ComponentName
 import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.webkit.MimeTypeMap
 import androidx.activity.result.ActivityResult
+import androidx.core.app.NotificationManagerCompat
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -20,6 +24,7 @@ import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import java.io.File
+import java.util.TimeZone
 import java.util.UUID
 
 @InvokeArg
@@ -178,6 +183,60 @@ class UtilPlugin(private val activity: Activity) : Plugin(activity) {
       invoke.resolve()
     } catch (e: Exception) {
       invoke.reject("開けるアプリが見つかりません")
+    }
+  }
+
+  /** Listening segments recorded by [HearingListenerService]. */
+  @Command
+  fun hearingStatus(invoke: Invoke) {
+    Thread {
+      try {
+        val now = System.currentTimeMillis()
+        val enabled = NotificationManagerCompat.getEnabledListenerPackages(activity)
+          .contains(activity.packageName)
+        invoke.resolve(
+          JSObject()
+            .put("listenerEnabled", enabled)
+            .put("now", now)
+            .put("utcOffsetMinutes", TimeZone.getDefault().getOffset(now) / 60000)
+            .put("segments", HearingLog.snapshot(activity, now)),
+        )
+      } catch (e: Exception) {
+        invoke.reject("再生記録を読み込めません: ${e.message}")
+      }
+    }.start()
+  }
+
+  /** Opens the notification-listener settings so the user can grant access. */
+  @Command
+  fun openHearingAccess(invoke: Invoke) {
+    val component = ComponentName(activity, HearingListenerService::class.java).flattenToString()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      val detail = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+        .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, component)
+      try {
+        activity.startActivity(detail)
+        invoke.resolve()
+        return
+      } catch (e: Exception) {
+        // Some vendors lack the detail screen; fall back to the list.
+      }
+    }
+    try {
+      activity.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+      invoke.resolve()
+    } catch (e: Exception) {
+      invoke.reject("通知へのアクセス設定を開けません")
+    }
+  }
+
+  @Command
+  fun clearHearingLog(invoke: Invoke) {
+    try {
+      HearingLog.clear(activity)
+      invoke.resolve()
+    } catch (e: Exception) {
+      invoke.reject("再生記録を削除できません: ${e.message}")
     }
   }
 

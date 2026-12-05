@@ -7,6 +7,7 @@ import { ConvertPage } from "./pages/ConvertPage";
 import { CompressPage } from "./pages/CompressPage";
 import { DownloadPage } from "./pages/DownloadPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { HearingPage } from "./pages/HearingPage";
 import { InlineAlert } from "./components/ProgressPanel";
 import {
   api,
@@ -18,7 +19,7 @@ import {
 import { isAndroid } from "./lib/platform";
 
 const PAGES: Page[] = isAndroid
-  ? ["convert", "compress", "settings"]
+  ? ["convert", "compress", "hearing", "settings"]
   : ["convert", "compress", "download", "settings"];
 
 function pageFromHash(): Page {
@@ -117,6 +118,7 @@ export default function App() {
         {!isAndroid && (
           <DownloadPage active={page === "download"} info={info} tools={tools} gpuAv1={gpuAv1} />
         )}
+        {isAndroid && <HearingPage active={page === "hearing"} />}
         <SettingsPage
           active={page === "settings"}
           info={info}

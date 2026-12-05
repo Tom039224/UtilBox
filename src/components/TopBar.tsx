@@ -2,17 +2,21 @@
 // Copyright (c) 2026 Kirsikka (GitHub: Tom039224)
 
 import { isAndroid } from "../lib/platform";
-import { ArrowLeftRight, Download, Minimize2, Wrench } from "lucide-react";
+import { ArrowLeftRight, Download, Headphones, Minimize2, Wrench } from "lucide-react";
 
-export type Page = "convert" | "compress" | "download" | "settings";
+export type Page = "convert" | "compress" | "download" | "hearing" | "settings";
 
 const ALL_NAV: { id: Page; label: string; short: string; Icon: typeof Wrench }[] = [
   { id: "convert", label: "変換", short: "変換", Icon: ArrowLeftRight },
   { id: "compress", label: "圧縮", short: "圧縮", Icon: Minimize2 },
   { id: "download", label: "ダウンロード", short: "取得", Icon: Download },
+  { id: "hearing", label: "聴取量", short: "聴取", Icon: Headphones },
   { id: "settings", label: "ツール設定", short: "設定", Icon: Wrench },
 ];
-const NAV = ALL_NAV.filter((item) => !isAndroid || item.id !== "download");
+// Downloads are desktop only; the listening dose reads Android playback state.
+const NAV = ALL_NAV.filter((item) =>
+  isAndroid ? item.id !== "download" : item.id !== "hearing",
+);
 
 export function TopBar({
   page,

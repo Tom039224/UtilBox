@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Kirsikka (GitHub: Tom039224)
 
-//! Android integration: file picking and publishing results.
+//! Android integration: file picking, publishing results and the playback log.
 //!
 //! The engine only works with plain filesystem paths. On Android, user files
 //! live behind content URIs and public folders behind MediaStore, so a small
 //! Kotlin plugin (`UtilPlugin`) copies picked files into the app cache and
-//! publishes finished outputs to `Download/UtilBox`.
+//! publishes finished outputs to `Download/UtilBox`. The same plugin hands over
+//! the headphone playback log recorded by `HearingListenerService`.
 //!
 //! On every other platform the same API exists but reports that it is not
 //! supported, which lets the command layer stay free of `cfg` noise.
 
+use crate::hearing::Snapshot;
 use serde::{Deserialize, Serialize};
 use tauri::plugin::{Builder, TauriPlugin};
 use tauri::{AppHandle, Runtime};
@@ -102,6 +104,29 @@ mod imp {
             .map(|_| ())
             .map_err(|e| e.to_string())
     }
+
+    pub fn hearing_snapshot<R: Runtime>(app: &AppHandle<R>) -> Result<Snapshot, String> {
+        handle(app)?
+            .0
+            .run_mobile_plugin("hearingStatus", serde_json::json!({}))
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn open_hearing_access<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+        handle(app)?
+            .0
+            .run_mobile_plugin::<serde_json::Value>("openHearingAccess", serde_json::json!({}))
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn clear_hearing_log<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+        handle(app)?
+            .0
+            .run_mobile_plugin::<serde_json::Value>("clearHearingLog", serde_json::json!({}))
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
 }
 
 #[cfg(not(target_os = "android"))]
@@ -129,9 +154,24 @@ mod imp {
     pub fn open_file<R: Runtime>(_app: &AppHandle<R>, _key: &str) -> Result<(), String> {
         Err(UNSUPPORTED.into())
     }
+
+    pub fn hearing_snapshot<R: Runtime>(_app: &AppHandle<R>) -> Result<Snapshot, String> {
+        Err(UNSUPPORTED.into())
+    }
+
+    pub fn open_hearing_access<R: Runtime>(_app: &AppHandle<R>) -> Result<(), String> {
+        Err(UNSUPPORTED.into())
+    }
+
+    pub fn clear_hearing_log<R: Runtime>(_app: &AppHandle<R>) -> Result<(), String> {
+        Err(UNSUPPORTED.into())
+    }
 }
 
-pub use imp::{export_file, open_file, pick_files, plugin};
+pub use imp::{
+    clear_hearing_log, export_file, hearing_snapshot, open_file, open_hearing_access, pick_files,
+    plugin,
+};
 
 /// MIME filters for the system picker, by the UI's `kind`.
 pub fn mime_types_for(kind: &str) -> Vec<String> {
