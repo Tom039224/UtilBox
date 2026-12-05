@@ -73,8 +73,9 @@ pub struct HearingSettings {
     /// Rated sensitivity, dB SPL at 1 mW (ATH-S300BT: 103).
     pub sensitivity_db_mw: f64,
     /// Assumed amplifier output at 0 dBFS and maximum volume. The default
-    /// lands on Android's own CSD assumption (0 dBFS ≈ 107 dB(A), after
-    /// IEC 62368-1) for a 103 dB/mW headphone.
+    /// puts 0 dBFS at ≈ 97 dB(A) for a 103 dB/mW headphone: Pixel 8a's
+    /// sound-dose HAL read ≈ 83 dB(A) for Spotify (−14 LUFS) at maximum volume
+    /// on an ATH-S300BT. Android's generic CSD assumption is 107 dB(A).
     pub full_scale_mw: f64,
     /// Calibration trim added to the derived full-scale SPL.
     pub trim_db: f64,
@@ -86,7 +87,7 @@ impl Default for HearingSettings {
     fn default() -> Self {
         Self {
             sensitivity_db_mw: 103.0,
-            full_scale_mw: 2.5,
+            full_scale_mw: 0.25,
             trim_db: 0.0,
             normalization: Normalization::Normal,
             mode: LimitMode::Adult,
@@ -395,16 +396,16 @@ mod tests {
     #[test]
     fn full_scale_from_rated_values() {
         let s = HearingSettings::default();
-        assert!((s.full_scale_spl() - 106.98).abs() < 0.01);
+        assert!((s.full_scale_spl() - 96.98).abs() < 0.01);
         let calibrated = HearingSettings { trim_db: -3.0, ..s };
-        assert!((calibrated.full_scale_spl() - 103.98).abs() < 0.01);
+        assert!((calibrated.full_scale_spl() - 93.98).abs() < 0.01);
     }
 
     #[test]
     fn level_adds_loudness_and_volume() {
         let s = HearingSettings::default();
         let level = s.level_db(&seg(0, 1, 10, Some(-12.0))).unwrap();
-        assert!((level - (106.98 - 14.0 - 12.0)).abs() < 0.01);
+        assert!((level - (96.98 - 14.0 - 12.0)).abs() < 0.01);
     }
 
     #[test]

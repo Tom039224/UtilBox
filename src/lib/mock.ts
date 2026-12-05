@@ -171,7 +171,7 @@ const LUFS: Record<HearingSettings["normalization"], number> = {
 
 const hearingSettings: HearingSettings = {
   sensitivityDbMw: 103,
-  fullScaleMw: 2.5,
+  fullScaleMw: 0.25,
   trimDb: 0,
   normalization: "normal",
   mode: "adult",

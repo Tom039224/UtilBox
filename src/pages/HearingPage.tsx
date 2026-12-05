@@ -19,8 +19,9 @@ import { PageHeader } from "../components/PageHeader";
 const REFRESH_MS = 30_000;
 /** The meter runs to 125% so the 100% line sits inside it. */
 const METER_MAX = 125;
-/** Android's CSD assumption: 0 dBFS ≈ 107 dB(A) (110 dB offset − 3 dB, from IEC 62368-1). */
-const ANDROID_FULL_SCALE_SPL = 107;
+/** Headphone values that put 0 dBFS at ≈ 97 dB(A): Pixel 8a's sound-dose MEL read ≈ 83 dB(A)
+ *  for Spotify (Normal, −14 LUFS) at maximum volume on the ATH-S300BT (2026-12-06). */
+const DEFAULT_HEADPHONE = { sensitivityDbMw: "103", fullScaleMw: "0.25", trimDb: "0" };
 
 const NORMALIZATIONS: { id: Normalization; label: string; lufs: string }[] = [
   { id: "quiet", label: "Quiet", lufs: "−19 LUFS" },
@@ -163,12 +164,8 @@ export function HearingPage({ active }: { active: boolean }) {
     setSaved(false);
   };
 
-  /** Solves the max output so that the derived full-scale SPL lands on Android's assumption. */
-  const matchAndroid = () => {
-    if (!parsed) return;
-    const mw = 10 ** ((ANDROID_FULL_SCALE_SPL - parsed.sensitivityDbMw - parsed.trimDb) / 10);
-    edit({ fullScaleMw: String(Number(mw.toPrecision(3))) });
-  };
+  /** Restores the headphone values only; loudness and limit stay as chosen. */
+  const resetHeadphone = () => edit(DEFAULT_HEADPHONE);
 
   const save = async () => {
     if (!parsed || saving) {
@@ -312,7 +309,7 @@ export function HearingPage({ active }: { active: boolean }) {
                         label="最大出力"
                         unit="mW"
                         value={form.fullScaleMw}
-                        step="0.5"
+                        step="any"
                         onChange={(v) => edit({ fullScaleMw: v })}
                       />
                       <NumberField
@@ -333,15 +330,14 @@ export function HearingPage({ active }: { active: boolean }) {
                       <button
                         type="button"
                         className="btn btn--quiet btn--sm"
-                        onClick={matchAndroid}
-                        disabled={!parsed}
+                        onClick={resetHeadphone}
                       >
-                        Android の想定（{ANDROID_FULL_SCALE_SPL} dB）に合わせる
+                        ヘッドホンの値を初期値に戻す
                       </button>
                     </div>
                     <p className="field__note">
-                      Android 自身の聴取量計算は、IEC 62368-1 に基づき 0 dBFS ≈ {ANDROID_FULL_SCALE_SPL} dB(A) と仮定しています。
-                      初期値（103 dB/mW・2.5 mW）はこれに合わせた値です。実測で補正するまでは、この想定に揃えておくのが無難です。
+                      初期値（103 dB/mW・0.25 mW → 約 97 dB）は、Pixel 8a 自身の聴取量計算が ATH-S300BT・Spotify（標準）・最大音量で約 83 dB(A) と推定した値に合わせたものです。
+                      Android の汎用の想定（IEC 62368-1、約 107 dB）より 10 dB 低く、どちらもヘッドホンを実測した値ではありません。
                     </p>
 
                     <div className="field">
